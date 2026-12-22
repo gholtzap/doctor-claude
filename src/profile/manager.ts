@@ -54,14 +54,23 @@ async function findLocalProfile(): Promise<string | null> {
   return null;
 }
 
-export async function saveProfile(profile: PatientProfile): Promise<void> {
-  await ensureProfileDir();
-
+/**
+ * Save to the file that loadProfile reads: a local profile if one exists,
+ * otherwise the one in the home directory. Returns the path written.
+ */
+export async function saveProfile(profile: PatientProfile): Promise<string> {
   const validated = PatientProfileSchema.parse(profile);
 
+  const localProfile = await findLocalProfile();
+  if (!localProfile) {
+    await ensureProfileDir();
+  }
+  const profilePath = localProfile || PROFILE_FILE;
+
   try {
-    await fs.writeFile(PROFILE_FILE, JSON.stringify(validated, null, 2), 'utf-8');
-    console.error('[Profile] Profile saved successfully');
+    await fs.writeFile(profilePath, JSON.stringify(validated, null, 2), 'utf-8');
+    console.error(`[Profile] Profile saved to: ${profilePath}`);
+    return profilePath;
   } catch (error) {
     console.error('[Profile] Error saving profile:', error);
     throw new Error('Failed to save profile');
@@ -85,17 +94,32 @@ export async function loadProfile(): Promise<PatientProfile | null> {
   }
 }
 
-export async function clearProfile(): Promise<void> {
-  try {
-    await fs.unlink(PROFILE_FILE);
-    console.error('[Profile] Profile cleared successfully');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      return;
+/**
+ * Remove every profile loadProfile could read, so none resurfaces afterwards.
+ * Returns the paths removed.
+ */
+export async function clearProfile(): Promise<string[]> {
+  const candidates = [
+    ...LOCAL_PROFILE_FILES.map(filename => path.join(process.cwd(), filename)),
+    PROFILE_FILE
+  ];
+  const removed: string[] = [];
+
+  for (const profilePath of candidates) {
+    try {
+      await fs.unlink(profilePath);
+      removed.push(profilePath);
+      console.error(`[Profile] Removed profile: ${profilePath}`);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        continue;
+      }
+      console.error('[Profile] Error clearing profile:', error);
+      throw new Error(`Failed to clear profile: ${profilePath}`);
     }
-    console.error('[Profile] Error clearing profile:', error);
-    throw new Error('Failed to clear profile');
   }
+
+  return removed;
 }
 
 export function formatProfileForPrompt(profile: PatientProfile | null): string {

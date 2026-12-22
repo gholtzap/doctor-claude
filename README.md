@@ -63,6 +63,8 @@ Create a `patient-profile.json` file in your working directory to provide person
 }
 ```
 
+A profile file in the working directory takes priority over `~/.doctor-claude/profile.json`. When one exists, `set_patient_profile` overwrites it, and `delete_patient_profile` deletes it along with the home directory copy.
+
 All fields are optional. Copy `patient-profile.example.json` to `patient-profile.json` and customize it.
 
 **Privacy:** Your profile has the same privacy level as sending it in a claude chat. I, the developer, have 0 access to any profiles, as they are stored locally on your machine.
